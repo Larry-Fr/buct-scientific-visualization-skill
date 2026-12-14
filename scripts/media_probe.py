@@ -72,7 +72,8 @@ def check_palette_accessibility(hex_colors: list[str]) -> list[str]:
     for hx in dict.fromkeys(hex_colors):
         if isinstance(hx, str) and len(hx) == 7 and hx.startswith("#"):
             r, g, b = _hex_to_rgb(hx)
-            if max(r, g, b) - min(r, g, b) >= 40:
+            # Exclude near-white alpha-blended fills/tints so legitimate Okabe-Ito CI bands do not false-warn
+            if max(r, g, b) - min(r, g, b) >= 55 and min(r, g, b) <= 165:
                 vivid.append((hx, (r, g, b)))
     reds = [hx for hx, (r, g, b) in vivid if r >= 170 and g <= 90 and b <= 90]
     greens = [hx for hx, (r, g, b) in vivid if g >= 120 and r <= 90 and b <= 100]
@@ -80,7 +81,7 @@ def check_palette_accessibility(hex_colors: list[str]) -> list[str]:
         advisories.append(f"High-risk red-green pairing detected ({reds[0]} + {greens[0]}); prefer Okabe-Ito or Viridis.")
     if 2 <= len(vivid) <= 8:
         lums = sorted((_luminance(rgb), hx) for hx, rgb in vivid)
-        close_pairs = [f"{lums[i][1]}/{lums[i+1][1]}" for i in range(len(lums) - 1) if abs(lums[i + 1][0] - lums[i][0]) < 12.0]
+        close_pairs = [f"{lums[i][1]}/{lums[i+1][1]}" for i in range(len(lums) - 1) if abs(lums[i + 1][0] - lums[i][0]) < 10.0]
         if len(close_pairs) >= 2:
             advisories.append(f"Multiple series share near-identical grayscale luminance ({', '.join(close_pairs[:3])}); ensure marker/linestyle redundancy.")
     return advisories
@@ -208,6 +209,19 @@ def _decode_png_stdlib(data: bytes) -> dict[str, Any]:
 def probe_png(path: Path) -> dict[str, Any]:
     if not path.exists() or path.stat().st_size == 0:
         return {"probe_status": "invalid", "blank_or_corrupt": True, "reason": "file missing or empty"}
+    if importlib.util.find_spec("PIL") is not None:
+        try:
+            pil_image = importlib.import_module("PIL.Image")
+            with pil_image.open(path) as img:
+                raw_dpi = img.info.get("dpi")
+                dpi = (round(raw_dpi[0]), round(raw_dpi[1])) if isinstance(raw_dpi, tuple) and len(raw_dpi) >= 2 and raw_dpi[0] > 0 else None
+                rgba = img.convert("RGBA")
+                px = rgba.load()
+                res = _summarize_pixels(*rgba.size, lambda x, y: px[x, y], dpi=dpi)
+                res["decoder"] = "PIL"
+                return res
+        except Exception:
+            pass
     res = _decode_png_stdlib(path.read_bytes())
     res["decoder"] = "stdlib"
     return res

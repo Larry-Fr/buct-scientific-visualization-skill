@@ -39,8 +39,8 @@ description: 科研数据可视化 Skill（Research Data Visualization）。适�
 - **03 异常处理**：遇小样本组 `n<3` 退化为原始点图不强算 95% CI；遇全空列或零方差列跳过强绘并在 `uncertainty` 披露。
 
 ### Step 3：原生可复跑出图、缺字捕获与发表级导出
-- **01 交付要求**：编写干净原生 Python 脚本（固定 `seed=42`、`matplotlib.use("Agg")`、`pdf.fonttype=42`、`ps.fonttype=42`、`svg.fonttype="none"`、`axes.unicode_minus=False`、期刊栏宽 `3.5/7.2 in`、`dpi>=300`），真实写出矢量 PDF/SVG 与 PNG 预览及独立图注，执行时捕获 `stderr` 到 `/app/work/plot_stderr.log`。
-- **02 事实边界**：严禁只写文字建议不出图或写占位 `print` 脚本；坐标轴标目+物理单位、各组 `n`、误差棒定义（`SD`/`SE`/`95% CI`/`IQR`）与统计方法须齐全且与源表一致。
+- **01 交付要求**：尽量将全部图表的清洗、统计与导出合并为**单个干净原生 Python 脚本**一次跑完（减少零碎试探，稳守 70% 预算线）；固定 `seed=42`、`matplotlib.use("Agg")`、`pdf.fonttype=42`、`ps.fonttype=42`、`svg.fonttype="none"`、`axes.unicode_minus=False`、期刊栏宽 `3.5/7.2 in`、`dpi>=300`，真实写出矢量 PDF/SVG 与 PNG 预览及独立图注，执行时捕获 `stderr` 到 `/app/work/plot_stderr.log`。
+- **02 事实边界**：严禁只写文字建议不出图或写占位 `print` 脚本；坐标轴标目+物理单位、各组 `n`、误差棒定义（`SD`/`SE`/`95% CI`/`IQR`）与统计方法须齐全且与源表一致；图内统计标注放空白象限或加半透明白底框防遮挡散点，杜绝 `p = p <` 重复笔误。
 - **03 异常处理**：若 `plot_stderr.log` 出现 `Glyph ... missing from font` 或缺 CJK 字体，立即切换 `inspect` 探测到的可用字体或标准英文学术标目重绘并记入 `uncertainty`。
 
 ### Step 4：组装 `result.json`、只读审计与语义复核（`audit`）

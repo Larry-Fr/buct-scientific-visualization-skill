@@ -26,6 +26,7 @@ EXCLUDED_KEYS = {
     "sql_queries", "chart_type", "title", "caption",
 }
 EXCLUDED_PREFIXES = ("missing", "source", "input", "reference")
+AUX_TABLE_HINTS = ("dict", "dictionary", "metadata", "glossary", "lookup", "codebook")
 ARTIFACT_EXTS = {".png", ".pdf", ".svg", ".py", ".md", ".txt", ".json", ".csv", ".tsv"}
 VISUAL_EXTS = {".png", ".pdf", ".svg"}
 VALID_STATUSES = {"success", "partial", "needs_review"}
@@ -72,16 +73,20 @@ def _collect_risks(tables: list[dict[str, Any]]) -> list[str]:
         if "iris" in low_n:
             alerts.append(f"KNOWN_DATASET_HINT:{name}:bezdekIris differs from sklearn load_iris (rows 35,38); read /input/ file only")
         elif "concrete" in low_n:
-            alerts.append(f"KNOWN_DATASET_HINT:{name}:UCI Concrete has ~25 natural duplicate mix rows; do not deduplicate blindly")
+            alerts.append(f"KNOWN_DATASET_HINT:{name}:UCI Concrete may contain natural replicate mix rows (see NON_ID_DUPLICATES); do not deduplicate blindly without task instruction")
         elif "wine" in low_n:
             alerts.append(f"KNOWN_DATASET_HINT:{name}:Wine spans >1000x across features; standardize or facet before multi-feature comparison")
         for st in (t.get("tables") if t.get("kind") == "sqlite" else [t]):
-            tl = f"{name}.{st['table_name']}" if st.get("table_name") else str(name)
+            tname_only = str(st.get("table_name") or "")
+            tl = f"{name}.{tname_only}" if tname_only else str(name)
+            is_aux_tbl = bool(tname_only) and any(h in tname_only.lower() for h in AUX_TABLE_HINTS)
             for key, tag in (("exact_duplicate_rows", "DUPLICATE_ROWS"), ("non_id_duplicate_rows", "NON_ID_DUPLICATES"), ("ragged_row_count", "RAGGED_ROWS")):
                 if (val := st.get(key)) is not None and val > 0:
                     alerts.append(f"{tag}:{tl}:{val}")
             if st.get("duplicate_column_names"):
                 alerts.append(f"DUPLICATE_COLUMNS:{tl}:{','.join(st['duplicate_column_names'])}")
+            if is_aux_tbl:
+                continue
             if (span := st.get("numeric_scale_span_ratio")) is not None and span >= 100.0:
                 alerts.append(f"EXTREME_SCALE_SPAN>100x:{tl}:ratio={span}")
             for hc in st.get("high_cardinality_categoricals", []):
@@ -327,6 +332,11 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return code
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(description="Scientific data visualization inspect & read-only audit CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_ins = sub.add_parser("inspect")
